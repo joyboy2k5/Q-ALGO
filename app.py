@@ -21,7 +21,6 @@ try:
         run_grover_database,
         circuit_analysis
     )
-
     QUANTUM_IMPORT_ERROR = None
 
 except Exception as error:
@@ -33,15 +32,19 @@ except Exception as error:
 
 
 # ============================================================
-# ML-KEM IMPORT
+# ML-KEM IMPORTS
 # ============================================================
 
 try:
-    from pqc_module import run_mlkem
+    from pqc_module import (
+        run_mlkem,
+        run_mlkem_encryption
+    )
     MLKEM_IMPORT_ERROR = None
 
 except Exception as error:
     run_mlkem = None
+    run_mlkem_encryption = None
     MLKEM_IMPORT_ERROR = str(error)
 
 
@@ -153,9 +156,11 @@ def show_circuit_resources(circuit):
         gate_counts = resources.get("gate_counts", {})
 
         if gate_counts:
+
             st.write("Gate Distribution")
 
             if pd is not None:
+
                 df = pd.DataFrame(
                     list(gate_counts.items()),
                     columns=["Gate", "Count"]
@@ -166,6 +171,7 @@ def show_circuit_resources(circuit):
                     use_container_width=True,
                     hide_index=True
                 )
+
             else:
                 st.json(gate_counts)
 
@@ -180,6 +186,7 @@ def bar_chart(data, title):
         return
 
     if pd is not None and px is not None:
+
         df = pd.DataFrame(
             data,
             columns=["State", "Count"]
@@ -214,6 +221,7 @@ def line_chart(data, title):
         return
 
     if pd is not None and px is not None:
+
         df = pd.DataFrame(
             data,
             columns=["Iteration", "Probability"]
@@ -255,6 +263,7 @@ def show_stage_amplitudes(stages):
                 st.markdown(f"*{sub_label}*")
 
                 if isinstance(values, list):
+
                     for value in values:
                         st.code(value)
 
@@ -357,8 +366,8 @@ if page == "Dashboard":
         st.markdown("### 🛡️ ML-KEM")
 
         st.write("""
-        Demonstrates post-quantum key encapsulation using
-        ML-KEM algorithms.
+        Demonstrates post-quantum key encapsulation and
+        hybrid message encryption using AES-256-GCM.
         """)
 
     with col2:
@@ -384,7 +393,7 @@ if page == "Dashboard":
     st.info("""
     - Shor: Configurable small-integer factorization.
     - Grover: Multi-bit and CSV database-index search.
-    - ML-KEM: Post-quantum key encapsulation.
+    - ML-KEM: Post-quantum key encapsulation and message encryption.
     - BB84: Virtual quantum key distribution.
     - Eve: Interception and disturbance demonstration.
     """)
@@ -393,7 +402,7 @@ if page == "Dashboard":
 
     st.write("""
     Python | Qiskit | Qiskit Aer | Streamlit |
-    NumPy | liboqs | ML-KEM | Statevector Simulation
+    NumPy | liboqs | ML-KEM | AES-GCM
     """)
 
 
@@ -421,6 +430,7 @@ elif page == "Shor's Algorithm":
     col1, col2 = st.columns(2)
 
     with col1:
+
         N = st.number_input(
             "Number to factor (N)",
             min_value=3,
@@ -431,6 +441,7 @@ elif page == "Shor's Algorithm":
         )
 
     with col2:
+
         a = st.number_input(
             "Base (a)",
             min_value=2,
@@ -454,6 +465,7 @@ elif page == "Shor's Algorithm":
     c3.metric("Shots", shots)
 
     if math.gcd(int(a), int(N)) != 1 and int(N) % 2 != 0:
+
         st.warning("""
         The selected base and N are not coprime.
         Choose another base for quantum order finding.
@@ -463,13 +475,17 @@ elif page == "Shor's Algorithm":
     if st.button("🚀 Run Shor Simulation", key="run_shor"):
 
         if run_shor is None:
+
             quantum_unavailable_message()
 
         else:
+
             try:
+
                 with st.spinner(
                     "Running quantum order finding and factor recovery..."
                 ):
+
                     result = run_shor(
                         N=int(N),
                         a=int(a),
@@ -520,11 +536,14 @@ elif page == "Shor's Algorithm":
                 counts = result.get("counts", {})
 
                 if counts:
+
                     bar_chart(
                         list(counts.items()),
                         "Quantum Order-Finding Measurement"
                     )
+
                 else:
+
                     st.info(
                         "No quantum measurements were required "
                         "for this input's classical preprocessing."
@@ -546,11 +565,14 @@ elif page == "Shor's Algorithm":
                     c3.metric("Product", p * q)
 
                     if p * q == int(N):
+
                         st.success(
                             f"Successful factorization: "
                             f"{int(N)} = {p} × {q}"
                         )
+
                     else:
+
                         st.error(
                             "Returned factors do not multiply to N."
                         )
@@ -563,12 +585,14 @@ elif page == "Shor's Algorithm":
                     st.write(f"**Base used:** {base}")
 
                 elif result.get("is_prime"):
+
                     st.info(
                         f"{int(N)} is prime. "
                         "No non-trivial factorization exists."
                     )
 
                 else:
+
                     st.warning("""
                     No non-trivial factorization was returned.
                     Try another base or increase the measurement shots.
@@ -582,11 +606,13 @@ elif page == "Shor's Algorithm":
                         "View Shor Quantum Circuit",
                         expanded=False
                     ):
+
                         show_circuit(circuit)
 
                     show_circuit_resources(circuit)
 
                 else:
+
                     st.info(
                         "A quantum circuit was not required "
                         "for this input's classical preprocessing."
@@ -611,6 +637,7 @@ elif page == "Shor's Algorithm":
                 """)
 
             except Exception as error:
+
                 st.error(f"Shor execution error: {error}")
 
 
@@ -664,18 +691,23 @@ elif page == "Grover's Algorithm":
         if uploaded_file is not None:
 
             if pd is None:
+
                 st.error(
                     "Pandas is required for CSV database search."
                 )
 
             else:
+
                 try:
+
                     df = pd.read_csv(uploaded_file)
 
                     if df.empty:
+
                         st.warning("The uploaded CSV is empty.")
 
                     elif len(df.columns) == 0:
+
                         st.warning(
                             "The uploaded CSV has no columns."
                         )
@@ -695,9 +727,7 @@ elif page == "Grover's Algorithm":
                             hide_index=True
                         )
 
-                        st.write(
-                            f"**Total records:** {len(df)}"
-                        )
+                        st.write(f"**Total records:** {len(df)}")
 
                         st.write(
                             f"**Available columns:** "
@@ -711,6 +741,7 @@ elif page == "Grover's Algorithm":
                         col1, col2 = st.columns(2)
 
                         with col1:
+
                             search_column = st.selectbox(
                                 "Select Column",
                                 options=list(df.columns),
@@ -718,6 +749,7 @@ elif page == "Grover's Algorithm":
                             )
 
                         with col2:
+
                             search_value = st.text_input(
                                 "Enter Search Value",
                                 placeholder="Example: Priya",
@@ -745,22 +777,12 @@ elif page == "Grover's Algorithm":
 
                         c1, c2, c3 = st.columns(3)
 
-                        c1.metric(
-                            "Database Records",
-                            len(df)
-                        )
-
-                        c2.metric(
-                            "Search Column",
-                            str(search_column)
-                        )
-
-                        c3.metric(
-                            "Measurement Shots",
-                            csv_shots
-                        )
+                        c1.metric("Database Records", len(df))
+                        c2.metric("Search Column", str(search_column))
+                        c3.metric("Measurement Shots", csv_shots)
 
                         if len(df) > 256:
+
                             st.warning(
                                 "The current database-search implementation "
                                 "supports a maximum of 256 records."
@@ -806,10 +828,6 @@ elif page == "Grover's Algorithm":
 
                                     st.divider()
 
-                                    # --------------------------------
-                                    # NOT FOUND
-                                    # --------------------------------
-
                                     if not result.get("found", False):
 
                                         st.error(
@@ -823,18 +841,13 @@ elif page == "Grover's Algorithm":
                                         )
 
                                         st.write(
-                                            f"**Records checked:** "
-                                            f"{len(df)}"
+                                            f"**Records checked:** {len(df)}"
                                         )
 
                                         st.info(
                                             "No matching record was found. "
                                             "Grover's circuit was not executed."
                                         )
-
-                                    # --------------------------------
-                                    # FOUND
-                                    # --------------------------------
 
                                     else:
 
@@ -878,12 +891,18 @@ elif page == "Grover's Algorithm":
 
                                         c1.metric(
                                             "Database Records",
-                                            result.get("num_records", len(df))
+                                            result.get(
+                                                "num_records",
+                                                len(df)
+                                            )
                                         )
 
                                         c2.metric(
                                             "Search Space",
-                                            result.get("num_states", "N/A")
+                                            result.get(
+                                                "num_states",
+                                                "N/A"
+                                            )
                                         )
 
                                         c3.metric(
@@ -893,7 +912,10 @@ elif page == "Grover's Algorithm":
 
                                         c4.metric(
                                             "Grover Iterations",
-                                            result.get("iterations", "N/A")
+                                            result.get(
+                                                "iterations",
+                                                "N/A"
+                                            )
                                         )
 
                                         st.write(
@@ -925,10 +947,6 @@ elif page == "Grover's Algorithm":
                                             f"{result.get('time', 0):.6f} seconds"
                                         )
 
-                                        # --------------------------------
-                                        # MEASUREMENT RESULTS
-                                        # --------------------------------
-
                                         st.subheader(
                                             "Quantum Measurement Distribution"
                                         )
@@ -948,10 +966,6 @@ elif page == "Grover's Algorithm":
                                                 "No measurement counts available."
                                             )
 
-                                        # --------------------------------
-                                        # SUCCESS PROBABILITY
-                                        # --------------------------------
-
                                         st.subheader(
                                             "Search Success Probability"
                                         )
@@ -967,30 +981,32 @@ elif page == "Grover's Algorithm":
                                         c1, c2 = st.columns(2)
 
                                         if theoretical_probability is not None:
+
                                             c1.metric(
                                                 "Theoretical Probability",
                                                 f"{theoretical_probability * 100:.2f}%"
                                             )
+
                                         else:
+
                                             c1.metric(
                                                 "Theoretical Probability",
                                                 "N/A"
                                             )
 
                                         if measured_probability is not None:
+
                                             c2.metric(
                                                 "Measured Probability",
                                                 f"{measured_probability * 100:.2f}%"
                                             )
+
                                         else:
+
                                             c2.metric(
                                                 "Measured Probability",
                                                 "N/A"
                                             )
-
-                                        # --------------------------------
-                                        # MEASURED RECORDS
-                                        # --------------------------------
 
                                         measured_records = result.get(
                                             "measured_records",
@@ -1017,10 +1033,6 @@ elif page == "Grover's Algorithm":
                                                 hide_index=True
                                             )
 
-                                        # --------------------------------
-                                        # CIRCUIT
-                                        # --------------------------------
-
                                         circuit = result.get("circuit")
 
                                         if circuit is not None:
@@ -1029,13 +1041,10 @@ elif page == "Grover's Algorithm":
                                                 "View Grover Quantum Circuit",
                                                 expanded=True
                                             ):
+
                                                 show_circuit(circuit)
 
                                             show_circuit_resources(circuit)
-
-                                        # --------------------------------
-                                        # RESEARCH NOTE
-                                        # --------------------------------
 
                                         st.info("""
                                         Research note:
@@ -1126,6 +1135,7 @@ elif page == "Grover's Algorithm":
         )
 
         if not valid_target:
+
             st.error(
                 f"Enter exactly {n_data} binary digits."
             )
@@ -1254,6 +1264,7 @@ elif page == "Grover's Algorithm":
                             "View Grover Quantum Circuit",
                             expanded=True
                         ):
+
                             show_circuit(circuit)
 
                         show_circuit_resources(circuit)
@@ -1280,100 +1291,383 @@ elif page == "ML-KEM Defence":
     st.title("🛡️ Post-Quantum Cryptography")
 
     st.write("""
-    ML-KEM is a post-quantum key encapsulation mechanism
-    designed to establish shared secrets securely.
+    Q-GUARD demonstrates post-quantum key establishment
+    using ML-KEM and hybrid message encryption using AES-256-GCM.
     """)
 
-    st.subheader("Select ML-KEM Algorithm")
+    st.info("""
+    ML-KEM establishes a shared secret. HKDF derives an AES key
+    from that secret, and AES-256-GCM encrypts and authenticates
+    the actual message.
+    """)
 
-    algorithm = st.selectbox(
-        "Algorithm",
+    mlkem_mode = st.radio(
+        "Select ML-KEM Demonstration",
         [
-            "ML-KEM-512",
-            "ML-KEM-768",
-            "ML-KEM-1024"
-        ]
+            "Key Encapsulation",
+            "Message Encryption"
+        ],
+        horizontal=True,
+        key="mlkem_mode"
     )
 
-    st.markdown("### Key Encapsulation Process")
+    # ========================================================
+    # MODE 1: ORIGINAL KEY ENCAPSULATION
+    # ========================================================
 
-    st.write("""
-    1. Client generates a public and private key pair.
-    2. Server uses the public key to encapsulate a shared secret.
-    3. Client decapsulates the ciphertext using its private key.
-    4. Both parties compare their shared secrets.
-    """)
+    if mlkem_mode == "Key Encapsulation":
 
-    if st.button(
-        "🔐 Run ML-KEM Simulation",
-        key="run_mlkem"
-    ):
+        st.subheader("ML-KEM Key Encapsulation")
 
-        if run_mlkem is None:
+        st.write("""
+        Demonstrates public-key generation, encapsulation,
+        decapsulation and shared-secret verification.
+        """)
 
-            st.error("ML-KEM module unavailable.")
+        algorithm = st.selectbox(
+            "Select ML-KEM Algorithm",
+            [
+                "ML-KEM-512",
+                "ML-KEM-768",
+                "ML-KEM-1024"
+            ],
+            key="mlkem_algorithm"
+        )
 
-            if MLKEM_IMPORT_ERROR:
-                st.code(MLKEM_IMPORT_ERROR)
+        st.markdown("### Key Encapsulation Process")
 
-        else:
+        st.write("""
+        1. Alice generates a public and private key pair.
+        2. Bob uses Alice's public key to encapsulate a shared secret.
+        3. Alice decapsulates the ciphertext using her private key.
+        4. Both parties compare their shared secrets.
+        """)
 
-            try:
+        if st.button(
+            "🔐 Run ML-KEM Simulation",
+            key="run_mlkem"
+        ):
 
-                with st.spinner(
-                    "Executing ML-KEM key encapsulation..."
-                ):
+            if run_mlkem is None:
 
-                    result = run_mlkem(
-                        algorithm=algorithm
+                st.error("ML-KEM module unavailable.")
+
+                if MLKEM_IMPORT_ERROR:
+                    st.code(MLKEM_IMPORT_ERROR)
+
+            else:
+
+                try:
+
+                    with st.spinner(
+                        "Executing ML-KEM key encapsulation..."
+                    ):
+
+                        result = run_mlkem(
+                            algorithm=algorithm
+                        )
+
+                    st.success("ML-KEM simulation completed!")
+
+                    c1, c2, c3 = st.columns(3)
+
+                    c1.metric(
+                        "Public Key Size",
+                        f"{result['public_key_size']} bytes"
                     )
 
-                st.success("ML-KEM simulation completed!")
+                    c2.metric(
+                        "Ciphertext Size",
+                        f"{result['ciphertext_size']} bytes"
+                    )
 
-                c1, c2, c3 = st.columns(3)
+                    c3.metric(
+                        "Secret Size",
+                        f"{result['secret_size']} bytes"
+                    )
 
-                c1.metric(
-                    "Public Key Size",
-                    f"{result['public_key_size']} bytes"
+                    st.subheader("Security Verification")
+
+                    if result["match"]:
+
+                        st.success(
+                            "Both shared secrets match!"
+                        )
+
+                    else:
+
+                        st.error(
+                            "Shared secret mismatch!"
+                        )
+
+                    st.write(
+                        "**Algorithm:**",
+                        result["algorithm"]
+                    )
+
+                    st.write(
+                        "**Shared Secret Fingerprint:**",
+                        result["fingerprint"]
+                    )
+
+                    st.write(
+                        "**Execution Time:**",
+                        f"{result['time']:.6f} seconds"
+                    )
+
+                except Exception as error:
+
+                    st.error(
+                        f"ML-KEM execution error: {error}"
+                    )
+
+    # ========================================================
+    # MODE 2: MESSAGE ENCRYPTION
+    # ========================================================
+
+    elif mlkem_mode == "Message Encryption":
+
+        st.subheader("🔐 Secure Message Encryption")
+
+        st.write("""
+        Demonstrate secure message communication between
+        Bob (sender) and Alice (receiver).
+        """)
+
+        st.markdown("### 1. Bob - Sender")
+
+        message = st.text_area(
+            "Enter the message to encrypt",
+            placeholder="Enter your confidential message here...",
+            height=120,
+            key="mlkem_message"
+        )
+
+        st.caption(
+            "The message will be encrypted using a key derived "
+            "from the ML-KEM shared secret."
+        )
+
+        encryption_algorithm = st.selectbox(
+            "Select ML-KEM Algorithm",
+            [
+                "ML-KEM-512",
+                "ML-KEM-768",
+                "ML-KEM-1024"
+            ],
+            index=0,
+            key="mlkem_encryption_algorithm"
+        )
+
+        if st.button(
+            "🔒 Encrypt and Send Message",
+            key="run_mlkem_encryption"
+        ):
+
+            if not message.strip():
+
+                st.warning(
+                    "Please enter a message before encrypting."
                 )
 
-                c2.metric(
-                    "Ciphertext Size",
-                    f"{result['ciphertext_size']} bytes"
-                )
-
-                c3.metric(
-                    "Secret Size",
-                    f"{result['secret_size']} bytes"
-                )
-
-                st.subheader("Security Verification")
-
-                if result["match"]:
-                    st.success("Both shared secrets match!")
-                else:
-                    st.error("Shared secret mismatch!")
-
-                st.write(
-                    "**Algorithm:**",
-                    result["algorithm"]
-                )
-
-                st.write(
-                    "**Shared Secret Fingerprint:**",
-                    result["fingerprint"]
-                )
-
-                st.write(
-                    "**Execution Time:**",
-                    f"{result['time']:.6f} seconds"
-                )
-
-            except Exception as error:
+            elif run_mlkem_encryption is None:
 
                 st.error(
-                    f"ML-KEM execution error: {error}"
+                    "ML-KEM message encryption module unavailable."
                 )
+
+                if MLKEM_IMPORT_ERROR:
+                    st.code(MLKEM_IMPORT_ERROR)
+
+            else:
+
+                try:
+
+                    with st.spinner(
+                        "Generating ML-KEM keys and encrypting message..."
+                    ):
+
+                        result = run_mlkem_encryption(
+                            message=message,
+                            algorithm=encryption_algorithm
+                        )
+
+                    # Save the result for display after Streamlit reruns.
+                    st.session_state["mlkem_message_result"] = result
+
+                    st.success(
+                        "Message encrypted and decrypted successfully!"
+                    )
+
+                except Exception as error:
+
+                    st.error(
+                        f"Message encryption error: {error}"
+                    )
+
+                    st.session_state.pop(
+                        "mlkem_message_result",
+                        None
+                    )
+
+        # ----------------------------------------------------
+        # DISPLAY ENCRYPTION RESULT
+        # ----------------------------------------------------
+
+        result = st.session_state.get(
+            "mlkem_message_result"
+        )
+
+        if result is not None:
+
+            st.divider()
+
+            st.markdown("### 2. Encryption Details")
+
+            st.write(
+                "**Algorithm:**",
+                result["algorithm"]
+            )
+
+            st.write("**Original plaintext:**")
+
+            st.code(
+                result["original_message"],
+                language="text"
+            )
+
+            st.write("**Encrypted message (Base64):**")
+
+            st.code(
+                result["encrypted_message"],
+                language="text"
+            )
+
+            st.write(
+                "**ML-KEM ciphertext (Base64):**"
+            )
+
+            st.code(
+                result["kem_ciphertext"],
+                language="text"
+            )
+
+            st.markdown("### 3. Alice - Receiver")
+
+            st.write("""
+            Alice uses her private key to decapsulate the
+            ML-KEM ciphertext, derives the same AES key,
+            and decrypts the encrypted message.
+            """)
+
+            st.write("**Decrypted plaintext:**")
+
+            st.code(
+                result["decrypted_message"],
+                language="text"
+            )
+
+            st.divider()
+
+            st.subheader("4. Security Verification")
+
+            c1, c2, c3 = st.columns(3)
+
+            c1.metric(
+                "Shared Secret Size",
+                f"{result['shared_secret_size']} bytes"
+            )
+
+            c2.metric(
+                "Encrypted Message Size",
+                f"{result['encrypted_message_size']} bytes"
+            )
+
+            c3.metric(
+                "KEM Ciphertext Size",
+                f"{result['kem_ciphertext_size']} bytes"
+            )
+
+            if result["shared_secret_match"]:
+
+                st.success(
+                    "Alice and Bob derived identical shared secrets."
+                )
+
+            else:
+
+                st.error(
+                    "Shared secrets do not match!"
+                )
+
+            if result["message_match"]:
+
+                st.success(
+                    "Original message and decrypted message match!"
+                )
+
+            else:
+
+                st.error(
+                    "Message verification failed!"
+                )
+
+            st.write(
+                "**Shared Secret Fingerprint:**",
+                result["fingerprint"]
+            )
+
+            st.write(
+                "**Total Execution Time:**",
+                f"{result['time']:.6f} seconds"
+            )
+
+            st.divider()
+
+            st.subheader("5. Hybrid Encryption Workflow")
+
+            st.markdown("""
+            **Step 1:** Alice generates an ML-KEM key pair.
+
+            **Step 2:** Bob uses Alice's public key to encapsulate
+            a shared secret.
+
+            **Step 3:** Both parties derive an AES-256 key using HKDF-SHA256.
+
+            **Step 4:** Bob encrypts the plaintext using AES-256-GCM.
+
+            **Step 5:** Alice decapsulates the ML-KEM ciphertext
+            using her private key.
+
+            **Step 6:** Alice derives the same AES key and decrypts
+            the encrypted message.
+            """)
+
+            st.info("""
+            Research note:
+
+            ML-KEM does not directly encrypt the plaintext.
+            It establishes a shared secret.
+
+            HKDF derives an AES key from that shared secret,
+            and AES-256-GCM provides authenticated message encryption.
+
+            This demonstration performs both sender and receiver
+            operations within one Python execution. It is not yet
+            a separate-network sender/receiver implementation.
+            """)
+
+            if st.button(
+                "Clear Encryption Results",
+                key="clear_mlkem_results"
+            ):
+
+                st.session_state.pop(
+                    "mlkem_message_result",
+                    None
+                )
+
+                st.rerun()
 
 
 # ============================================================
@@ -1508,10 +1802,13 @@ elif page == "BB84 QuantumShield":
                 st.subheader("Security Assessment")
 
                 if secure:
+
                     st.success(
                         "The simulation marked the communication secure."
                     )
+
                 else:
+
                     st.error(
                         "The simulation marked the communication insecure."
                     )
