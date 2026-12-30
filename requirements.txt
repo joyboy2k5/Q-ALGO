@@ -1,0 +1,6 @@
+streamlit
+pandas
+plotly
+qiskit
+qiskit-aer
+liboqs-python
