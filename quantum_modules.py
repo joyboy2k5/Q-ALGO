@@ -1,5 +1,6 @@
 
 import math
+import random
 import time
 from fractions import Fraction
 
@@ -12,259 +13,330 @@ from qiskit.primitives import StatevectorSampler
 from qiskit.quantum_info import Statevector
 
 
-# =====================================================
-# 1. INVERSE QUANTUM FOURIER TRANSFORM
-# =====================================================
+# =============================================================================
+# PART A: SHOR'S ALGORITHM
+# =============================================================================
 
-def inverse_qft(qc, qubits):
+def is_prime(n: int) -> bool:
 
-    n = len(qubits)
+    if n < 2:
+        return False
 
-    for i in range(n // 2):
-        qc.swap(
-            qubits[i],
-            qubits[n - i - 1]
-        )
+    small_primes = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
 
-    for j in reversed(range(n)):
+    if n in small_primes:
+        return True
 
-        for k in reversed(range(j + 1, n)):
+    if any(n % p == 0 for p in small_primes):
+        return False
 
-            angle = -math.pi / (2 ** (k - j))
+    d, s = n - 1, 0
 
-            qc.cp(
-                angle,
-                qubits[k],
-                qubits[j]
-            )
+    while d % 2 == 0:
+        d //= 2
+        s += 1
 
-        qc.h(qubits[j])
+    for a in small_primes:
 
-
-# =====================================================
-# 2. MODULAR MULTIPLICATION UNITARY
-# =====================================================
-
-def modular_multiplication_unitary(a, N):
-
-    n = math.ceil(math.log2(N))
-    dimension = 2 ** n
-
-    matrix = np.zeros(
-        (dimension, dimension),
-        dtype=complex
-    )
-
-    for x in range(dimension):
-
-        if x < N:
-            y = (a * x) % N
-        else:
-            y = x
-
-        matrix[y, x] = 1
-
-    return UnitaryGate(
-        matrix,
-        label=f"Multiply {a} mod {N}"
-    )
-
-
-# =====================================================
-# 3. BUILD SHOR QUANTUM CIRCUIT
-# =====================================================
-
-def build_shor_circuit(N=15, a=2):
-
-    if N < 3:
-        raise ValueError("N must be at least 3")
-
-    if math.gcd(a, N) != 1:
-        raise ValueError("a and N must be coprime")
-
-    target_count = math.ceil(math.log2(N))
-
-    control_count = 2 * target_count
-
-    qc = QuantumCircuit(
-        control_count + target_count,
-        control_count
-    )
-
-    control = list(range(control_count))
-
-    target = list(
-        range(
-            control_count,
-            control_count + target_count
-        )
-    )
-
-    # Initialize target register to |1>
-    qc.x(target[0])
-
-    # Superposition
-    qc.h(control)
-
-    # Controlled modular exponentiation
-    for j in range(control_count):
-
-        power = pow(
-            a,
-            2 ** j,
-            N
-        )
-
-        U = modular_multiplication_unitary(
-            power,
-            N
-        )
-
-        controlled_U = U.control(1)
-
-        qc.append(
-            controlled_U,
-            [control[j]] + target
-        )
-
-    # Inverse QFT
-    inverse_qft(
-        qc,
-        control
-    )
-
-    # Measurement
-    qc.measure(
-        control,
-        control
-    )
-
-    return qc
-
-
-# =====================================================
-# 4. SHOR CLASSICAL POST-PROCESSING
-# =====================================================
-
-def recover_factors(N, a, counts):
-
-    control_count = 2 * math.ceil(math.log2(N))
-
-    for bitstring, frequency in sorted(
-        counts.items(),
-        key=lambda item: item[1],
-        reverse=True
-    ):
-
-        measured = int(
-            bitstring.replace(" ", ""),
-            2
-        )
-
-        phase = measured / (2 ** control_count)
-
-        if phase == 0:
+        if a >= n:
             continue
 
-        fraction = Fraction(
-            phase
-        ).limit_denominator(N)
+        x = pow(a, d, n)
 
-        denominator = fraction.denominator
+        if x == 1 or x == n - 1:
+            continue
 
-        # Try multiples of the estimated denominator
-        for multiplier in range(1, N + 1):
+        for _ in range(s - 1):
 
-            r = denominator * multiplier
+            x = pow(x, 2, n)
 
-            if pow(a, r, N) != 1:
-                continue
+            if x == n - 1:
+                break
 
-            if r % 2 != 0:
-                continue
+        else:
+            return False
 
-            x = pow(
-                a,
-                r // 2,
-                N
-            )
+    return True
 
-            if x == 1 or x == N - 1:
-                continue
 
-            p = math.gcd(
-                x - 1,
-                N
-            )
+def find_perfect_power(n: int):
 
-            q = math.gcd(
-                x + 1,
-                N
-            )
+    for k in range(2, n.bit_length() + 1):
 
-            if 1 < p < N and 1 < q < N:
+        lo = 2
+        hi = 1 << ((n.bit_length() + k - 1) // k)
 
-                return {
-                    "p": p,
-                    "q": q,
-                    "order": r,
-                    "phase": phase,
-                    "frequency": frequency,
-                    "bitstring": bitstring
-                }
+        while lo <= hi:
+
+            mid = (lo + hi) // 2
+            val = mid ** k
+
+            if val == n:
+                return mid
+
+            if val < n:
+                lo = mid + 1
+            else:
+                hi = mid - 1
 
     return None
 
 
-# =====================================================
-# 5. EXECUTE SHOR
-# =====================================================
+def qft_dagger(n):
 
-def run_shor(N=15, a=2, shots=2048):
+    qc = QuantumCircuit(n, name="QFT†")
 
-    circuit = build_shor_circuit(
-        N,
-        a
+    for q in range(n // 2):
+        qc.swap(q, n - q - 1)
+
+    for j in range(n):
+
+        for m in range(j):
+            qc.cp(-np.pi / float(2 ** (j - m)), m, j)
+
+        qc.h(j)
+
+    return qc
+
+
+def controlled_mod_mult_gate(a_pow, N, m):
+
+    dim = 1 << m
+
+    U = np.zeros((2 * dim, 2 * dim), dtype=complex)
+
+    for y in range(dim):
+        U[y, y] = 1.0
+
+    for y in range(dim):
+
+        target = (a_pow * y) % N if y < N else y
+
+        U[dim + target, dim + y] = 1.0
+
+    return UnitaryGate(
+        U,
+        label=f"c-({a_pow} mod {N})"
     )
 
-    backend = AerSimulator()
+
+def build_order_finding_circuit(a, N):
+
+    m = N.bit_length()
+    n = 2 * m
+
+    qc = QuantumCircuit(n + m, n)
+
+    qc.h(range(n))
+    qc.x(n)
+
+    work_qubits = list(range(n, n + m))
+
+    for j in range(n):
+
+        a_pow = pow(a, 1 << j, N)
+
+        if a_pow != 1:
+
+            gate = controlled_mod_mult_gate(a_pow, N, m)
+
+            qc.append(
+                gate,
+                work_qubits + [j]
+            )
+
+    qc.append(
+        qft_dagger(n),
+        range(n)
+    )
+
+    qc.measure(range(n), range(n))
+
+    return qc
+
+
+def quantum_order_finding(a, N, sim, return_details=False):
+
+    qc = build_order_finding_circuit(a, N)
 
     compiled = transpile(
-        circuit,
-        backend,
+        qc,
+        sim,
         optimization_level=0
     )
 
+    bitstring = sim.run(
+        compiled,
+        shots=1,
+        memory=True
+    ).result().get_memory()[0]
+
+    phase = int(bitstring.replace(" ", ""), 2) / float(
+        1 << (2 * N.bit_length())
+    )
+
+    if return_details:
+
+        return {
+            "phase": phase,
+            "bitstring": bitstring,
+            "circuit": qc,
+            "compiled_circuit": compiled
+        }
+
+    return phase
+
+
+def shor_find_factor(N, max_attempts=20, initial_a=None):
+
+    if N % 2 == 0:
+        return 2
+
+    if is_prime(N):
+        return N
+
+    root = find_perfect_power(N)
+
+    if root is not None:
+        return root
+
+    sim = AerSimulator(method="statevector")
+
+    for attempt in range(1, max_attempts + 1):
+
+        if attempt == 1 and initial_a is not None:
+            a = initial_a
+        else:
+            a = random.randint(2, N - 1)
+
+        g = math.gcd(a, N)
+
+        if g > 1:
+            print(f"[Attempt {attempt}] Lucky GCD: {g}")
+            return g
+
+        phase = quantum_order_finding(a, N, sim)
+
+        if phase == 0.0:
+            print(f"[Attempt {attempt}] Phase zero. Retrying.")
+            continue
+
+        frac = Fraction(phase).limit_denominator(N)
+
+        r = frac.denominator
+
+        print(
+            f"[Attempt {attempt}] a={a}, "
+            f"phase={phase:.6f}, r={r}"
+        )
+
+        if pow(a, r, N) != 1:
+
+            found_multiple = False
+
+            for k in range(2, 6):
+
+                if pow(a, k * r, N) == 1:
+                    r *= k
+                    found_multiple = True
+                    break
+
+            if not found_multiple:
+                continue
+
+        if r % 2 != 0:
+            continue
+
+        half_pow = pow(a, r // 2, N)
+
+        if half_pow == N - 1:
+            continue
+
+        for candidate in (
+            math.gcd(half_pow - 1, N),
+            math.gcd(half_pow + 1, N)
+        ):
+
+            if 1 < candidate < N:
+                return candidate
+
+    raise RuntimeError(
+        f"Failed to factor {N} in {max_attempts} attempts."
+    )
+
+
+def shor_factorize(N):
+
+    if N < 2:
+        return []
+
+    if is_prime(N):
+        return [N]
+
+    factor = shor_find_factor(N)
+
+    return sorted(
+        shor_factorize(factor) +
+        shor_factorize(N // factor)
+    )
+
+
+def run_shor(N=15, a=2, shots=2048):
+
+    if N < 3:
+        raise ValueError("N must be at least 3.")
+
+    if shots <= 0:
+        raise ValueError("Shots must be positive.")
+
+    if math.gcd(a, N) != 1:
+        raise ValueError("a and N must be coprime.")
+
     start = time.perf_counter()
 
-    result = backend.run(
-        compiled,
-        shots=shots
-    ).result()
+    sim = AerSimulator(method="statevector")
+
+    details = quantum_order_finding(
+        a,
+        N,
+        sim,
+        return_details=True
+    )
+
+    factor = shor_find_factor(
+        N,
+        max_attempts=20,
+        initial_a=a
+    )
+
+    factors = None
+
+    if 1 < factor < N:
+
+        factors = {
+            "p": factor,
+            "q": N // factor
+        }
 
     elapsed = time.perf_counter() - start
 
-    counts = result.get_counts()
-
-    factors = recover_factors(
-        N,
-        a,
-        counts
-    )
-
     return {
-        "circuit": circuit,
-        "compiled_circuit": compiled,
-        "counts": counts,
+        "circuit": details["circuit"],
+        "compiled_circuit": details["compiled_circuit"],
+        "counts": {details["bitstring"]: 1},
         "factors": factors,
+        "phase": details["phase"],
         "time": elapsed
     }
 
 
+# =============================================================================
+# PART B: GROVER'S ALGORITHM
+# =============================================================================
 
-# =====================================================
-# 6. PRINT STATEVECTOR AMPLITUDES
-# =====================================================
+# -----------------------------------------------------------------------------
+# 1. PRINT STATEVECTOR AMPLITUDES
+# -----------------------------------------------------------------------------
 
 def print_state_amplitudes(label, qc_without_measure):
 
@@ -275,11 +347,7 @@ def print_state_amplitudes(label, qc_without_measure):
 
     terms = []
 
-    idx = 0
-
-    while idx < len(data):
-
-        amp = data[idx]
+    for idx, amp in enumerate(data):
 
         real_val = round(float(amp.real), 4)
         imag_val = round(float(amp.imag), 4)
@@ -303,78 +371,174 @@ def print_state_amplitudes(label, qc_without_measure):
                     f"({real_val:+.4f}{imag_val:+.4f}j)|{bitstring}>"
                 )
 
-        idx += 1
-
-    print(
-        f"{label}: " + "  ".join(terms)
-    )
+    print(f"{label}: " + "  ".join(terms))
 
     return terms
 
 
-# =====================================================
-# 7. GROVER PHASE ORACLE
-# =====================================================
+# -----------------------------------------------------------------------------
+# 2. MULTI-CONTROLLED ALL-ONES PHASE FLIP
+# -----------------------------------------------------------------------------
 
-def build_phase_oracle_10(qc):
+def apply_all_ones_phase_flip(qc, data_qubits):
 
-    # Mark target |10> on data qubits (q1, q0)
+    num_data = len(data_qubits)
 
-    qc.x(0)
+    if num_data == 1:
 
-    qc.cz(1, 0)
+        qc.z(data_qubits[0])
+        return
 
-    qc.x(0)
+    controls = data_qubits[:-1]
+    target = data_qubits[-1]
 
+    mcz = ZGate().control(
+        num_ctrl_qubits=num_data - 1
+    )
 
-# =====================================================
-# 8. ZERO REFLECTION U0
-# =====================================================
-
-def build_zero_reflection_u0(qc):
-
-    # Flip the phase of |00>
-
-    qc.x(0)
-    qc.x(1)
-
-    qc.cz(1, 0)
-
-    qc.x(1)
-    qc.x(0)
+    qc.append(
+        mcz,
+        controls + [target]
+    )
 
 
-# =====================================================
-# 9. EXECUTE GROVER ALGORITHM
-# =====================================================
+# -----------------------------------------------------------------------------
+# 3. SINGLE-TARGET PHASE ORACLE
+# -----------------------------------------------------------------------------
 
-def run_grover(shots=1024):
+def apply_phase_oracle(qc, target_bits, data_qubits):
 
-    # Fixed configuration
+    num_data = len(data_qubits)
 
-    n_data = 2
-    n_total = 3
+    for idx in range(num_data):
 
-    target = "10"
+        bit_char = target_bits[num_data - 1 - idx]
+
+        if bit_char == "0":
+            qc.x(data_qubits[idx])
+
+    apply_all_ones_phase_flip(
+        qc,
+        data_qubits
+    )
+
+    for idx in range(num_data):
+
+        bit_char = target_bits[num_data - 1 - idx]
+
+        if bit_char == "0":
+            qc.x(data_qubits[idx])
+
+
+# -----------------------------------------------------------------------------
+# 4. DATABASE PHASE ORACLE
+# -----------------------------------------------------------------------------
+
+def apply_database_oracle(qc, matching_indices, data_qubits):
+
+    num_data = len(data_qubits)
+
+    for index in matching_indices:
+
+        target_bits = format(
+            index,
+            f"0{num_data}b"
+        )
+
+        apply_phase_oracle(
+            qc,
+            target_bits,
+            data_qubits
+        )
+
+
+# -----------------------------------------------------------------------------
+# 5. ZERO REFLECTION U0
+# -----------------------------------------------------------------------------
+
+def apply_zero_reflection_u0(qc, data_qubits):
+
+    for qubit in data_qubits:
+        qc.x(qubit)
+
+    apply_all_ones_phase_flip(
+        qc,
+        data_qubits
+    )
+
+    for qubit in data_qubits:
+        qc.x(qubit)
+
+
+# -----------------------------------------------------------------------------
+# 6. HADAMARD LAYER
+# -----------------------------------------------------------------------------
+
+def apply_hadamard_layer(qc, qubit_indices):
+
+    for qubit in qubit_indices:
+        qc.h(qubit)
+
+
+# -----------------------------------------------------------------------------
+# 7. SHARED GROVER CIRCUIT BUILDER
+# -----------------------------------------------------------------------------
+
+def build_grover_circuit(
+    n_data,
+    matching_indices,
+    shots=1024,
+    print_stages=True
+):
+
+    if not 1 <= n_data <= 8:
+        raise ValueError(
+            "Data qubits must be between 1 and 8."
+        )
+
+    if shots <= 0:
+        raise ValueError("Shots must be positive.")
 
     num_states = 2 ** n_data
 
-    if shots <= 0:
-        raise ValueError("Shots must be positive")
-
-    # Calculate iterations
-
-    iterations = math.floor(
-        (math.pi / 4.0) * math.sqrt(num_states)
+    matching_indices = sorted(
+        set(int(i) for i in matching_indices)
     )
 
-    print(
-        f"N = {num_states}, "
-        f"target = '{target}', "
-        f"optimal iterations k = {iterations}\n"
+    if not matching_indices:
+        raise ValueError("No matching records found.")
+
+    if any(i < 0 or i >= num_states for i in matching_indices):
+        raise ValueError("Invalid matching index.")
+
+    num_marked = len(matching_indices)
+
+    if num_marked >= num_states:
+        raise ValueError(
+            "All states are marked. Grover amplification is unnecessary."
+        )
+
+    start = time.perf_counter()
+
+    n_total = n_data + 1
+
+    ancilla_idx = n_data
+
+    data_qubits = list(range(n_data))
+
+    all_qubits = list(range(n_total))
+
+    # Optimal iteration estimate for M marked states.
+    theta = math.asin(
+        math.sqrt(num_marked / num_states)
     )
 
-    # Create circuit
+    iterations = max(
+        0,
+        round(
+            math.pi / (4 * theta) - 0.5
+        )
+    )
 
     qc = QuantumCircuit(
         n_total,
@@ -382,123 +546,100 @@ def run_grover(shots=1024):
     )
 
     stages = {}
+    iteration_stages = []
 
-    # -------------------------------------------------
-    # PSI 1: INITIAL STATE
-    # -------------------------------------------------
+    # Initial ancilla preparation.
+    qc.x(ancilla_idx)
 
-    qc.x(2)
+    if print_stages:
 
-    stages["psi_1"] = print_state_amplitudes(
-        "|psi_1> (init |00>|1>)",
-        qc
-    )
-
-    # -------------------------------------------------
-    # PSI 2: HADAMARD SUPERPOSITION
-    # -------------------------------------------------
-
-    i = 0
-
-    while i < n_total:
-
-        qc.h(i)
-
-        i += 1
-
-    stages["psi_2"] = print_state_amplitudes(
-        "|psi_2> (after H^3)",
-        qc
-    )
-
-    # -------------------------------------------------
-    # GROVER ITERATIONS
-    # -------------------------------------------------
-
-    step = 0
-
-    while step < iterations:
-
-        # PSI 3: PHASE ORACLE
-
-        build_phase_oracle_10(qc)
-
-        stages["psi_3"] = print_state_amplitudes(
-            "|psi_3> (after U_f)",
+        stages["psi_1"] = print_state_amplitudes(
+            "Initial state",
             qc
         )
 
-        # PSI 4: FIRST HADAMARD LAYER
+    # Create uniform superposition.
+    apply_hadamard_layer(
+        qc,
+        all_qubits
+    )
 
-        qc.h(0)
-        qc.h(1)
+    if print_stages:
 
-        stages["psi_4"] = print_state_amplitudes(
-            "|psi_4> (after H^2)",
+        stages["psi_2"] = print_state_amplitudes(
+            "After Hadamard superposition",
             qc
         )
 
-        # PSI 5: ZERO REFLECTION
+    # Grover iterations.
+    for step in range(iterations):
 
-        build_zero_reflection_u0(qc)
+        current_stages = {}
 
-        stages["psi_5"] = print_state_amplitudes(
-            "|psi_5> (after U_0)",
-            qc
+        # Mark all matching database indices.
+        apply_database_oracle(
+            qc,
+            matching_indices,
+            data_qubits
         )
 
-        # PSI 6: FINAL HADAMARD LAYER
+        if print_stages:
 
-        qc.h(0)
-        qc.h(1)
+            current_stages["after_oracle"] = print_state_amplitudes(
+                f"Iteration {step + 1}: After oracle",
+                qc
+            )
 
-        stages["psi_6"] = print_state_amplitudes(
-            "|psi_6> (after final H^2)",
-            qc
+        apply_hadamard_layer(
+            qc,
+            data_qubits
         )
 
-        step += 1
+        if print_stages:
 
-    # -------------------------------------------------
-    # THEORETICAL SUCCESS PROBABILITY
-    # -------------------------------------------------
+            current_stages["after_first_hadamard"] = print_state_amplitudes(
+                f"Iteration {step + 1}: After first Hadamard",
+                qc
+            )
 
-    theta = math.asin(
-        math.sqrt(1 / num_states)
-    )
+        apply_zero_reflection_u0(
+            qc,
+            data_qubits
+        )
 
-    theoretical_probability = (
-        math.sin((2 * iterations + 1) * theta) ** 2
-    )
+        if print_stages:
 
-    # -------------------------------------------------
-    # CIRCUIT DIAGRAM
-    # -------------------------------------------------
+            current_stages["after_zero_reflection"] = print_state_amplitudes(
+                f"Iteration {step + 1}: After zero reflection",
+                qc
+            )
 
-    print("\nCircuit diagram:")
+        apply_hadamard_layer(
+            qc,
+            data_qubits
+        )
 
-    print(
-        qc.draw(output="text")
-    )
+        if print_stages:
 
-    # -------------------------------------------------
-    # MEASUREMENT
-    # -------------------------------------------------
+            current_stages["after_diffusion"] = print_state_amplitudes(
+                f"Iteration {step + 1}: After diffusion",
+                qc
+            )
 
+        if print_stages:
+            iteration_stages.append(current_stages)
+
+    # Measurement circuit.
     qc_meas = qc.copy()
 
-    qc_meas.measure(0, 0)
-    qc_meas.measure(1, 1)
+    for idx in range(n_data):
 
-    # -------------------------------------------------
-    # STATEVECTOR SAMPLER
-    # -------------------------------------------------
+        qc_meas.measure(
+            data_qubits[idx],
+            idx
+        )
 
-    sampler = StatevectorSampler(
-        seed=42
-    )
-
-    start = time.perf_counter()
+    sampler = StatevectorSampler(seed=42)
 
     job = sampler.run(
         [qc_meas],
@@ -511,45 +652,222 @@ def run_grover(shots=1024):
 
     elapsed = time.perf_counter() - start
 
-    # -------------------------------------------------
-    # MEASURED SUCCESS PROBABILITY
-    # -------------------------------------------------
+    measured_probability = sum(
+        counts.get(
+            format(index, f"0{n_data}b"),
+            0
+        )
+        for index in matching_indices
+    ) / shots
 
-    measured_probability = (
-        counts.get(target, 0) / shots
+    theoretical_probability = (
+        math.sin(
+            (2 * iterations + 1) * theta
+        ) ** 2
     )
 
-    # -------------------------------------------------
-    # RETURN RESULTS TO STREAMLIT
-    # -------------------------------------------------
+    return {
+        "circuit": qc_meas,
+        "compiled_circuit": qc_meas,
+        "unmeasured_circuit": qc,
+        "counts": counts,
+        "iterations": iterations,
+        "matching_indices": matching_indices,
+        "num_marked": num_marked,
+        "shots": shots,
+        "stages": stages,
+        "iteration_stages": iteration_stages,
+        "theoretical_probability": theoretical_probability,
+        "measured_probability": measured_probability,
+        "time": elapsed,
+        "n_data": n_data,
+        "n_total": n_total,
+        "num_states": num_states
+    }
+
+
+# -----------------------------------------------------------------------------
+# 8. ORIGINAL BINARY-TARGET GROVER MODE
+# -----------------------------------------------------------------------------
+
+def run_grover(n_data=3, target="101", shots=1024):
+
+    if len(target) != n_data or any(
+        bit not in "01" for bit in target
+    ):
+        raise ValueError(
+            "Target must be a binary string matching the number of data qubits."
+        )
+
+    target_index = int(target, 2)
+
+    result = build_grover_circuit(
+        n_data=n_data,
+        matching_indices=[target_index],
+        shots=shots
+    )
+
+    result["marked_state"] = target
+
+    return result
+
+
+# -----------------------------------------------------------------------------
+# 9. DATABASE-BASED GROVER SEARCH
+# -----------------------------------------------------------------------------
+
+def run_grover_database(
+    dataset,
+    search_column,
+    search_value,
+    shots=1024,
+    case_sensitive=False
+):
+
+    """
+    Search a dataset using Grover's algorithm.
+
+    dataset:
+        List of dictionaries, or a pandas DataFrame.
+
+    search_column:
+        Column/key to search.
+
+    search_value:
+        Value to find.
+
+    Returns:
+        Matching database records, their indices,
+        quantum measurement counts and probabilities.
+    """
+
+    start = time.perf_counter()
+
+    # Convert pandas DataFrame to records if required.
+    if hasattr(dataset, "to_dict"):
+
+        records = dataset.to_dict(
+            orient="records"
+        )
+
+    else:
+
+        records = list(dataset)
+
+    if not records:
+        raise ValueError("Dataset is empty.")
+
+    if search_column not in records[0]:
+        raise ValueError(
+            f"Column '{search_column}' does not exist."
+        )
+
+    if len(records) > 256:
+        raise ValueError(
+            "This simulator supports a maximum of 256 records."
+        )
+
+    if not isinstance(search_value, str):
+        search_value = str(search_value)
+
+    if case_sensitive:
+
+        matching_indices = [
+            index
+            for index, record in enumerate(records)
+            if str(record.get(search_column, "")) == search_value
+        ]
+
+    else:
+
+        matching_indices = [
+            index
+            for index, record in enumerate(records)
+            if str(record.get(search_column, "")).lower()
+            == search_value.lower()
+        ]
+
+    if not matching_indices:
+
+        return {
+            "found": False,
+            "matching_records": [],
+            "matching_indices": [],
+            "counts": {},
+            "num_records": len(records),
+            "search_column": search_column,
+            "search_value": search_value,
+            "time": time.perf_counter() - start
+        }
+
+    # Calculate the minimum number of qubits.
+    n_data = max(
+        1,
+        math.ceil(math.log2(len(records)))
+    )
+
+    num_states = 2 ** n_data
+
+    if len(matching_indices) >= num_states:
+        raise ValueError(
+            "Every possible quantum state is marked. "
+            "Grover amplification is unnecessary."
+        )
+
+    # Build and execute the Grover circuit.
+    quantum_result = build_grover_circuit(
+        n_data=n_data,
+        matching_indices=matching_indices,
+        shots=shots
+    )
+
+    # Retrieve records using measured quantum indices.
+    measured_records = []
+
+    for bitstring, count in quantum_result["counts"].items():
+
+        index = int(bitstring, 2)
+
+        if index < len(records):
+
+            measured_records.append({
+                "index": index,
+                "bitstring": bitstring,
+                "record": records[index],
+                "count": count,
+                "is_match": index in matching_indices
+            })
+
+    measured_matches = [
+        item for item in measured_records
+        if item["is_match"]
+    ]
+
+    elapsed = time.perf_counter() - start
 
     return {
-
-        "circuit": qc_meas,
-
-        "compiled_circuit": qc_meas,
-
-        "unmeasured_circuit": qc,
-
-        "counts": counts,
-
-        "iterations": iterations,
-
-        "marked_state": target,
-
-        "shots": shots,
-
-        "stages": stages,
-
-        "theoretical_probability": theoretical_probability,
-
-        "measured_probability": measured_probability,
-
+        **quantum_result,
+        "found": True,
+        "search_column": search_column,
+        "search_value": search_value,
+        "num_records": len(records),
+        "matching_records": [
+            {
+                "index": index,
+                "record": records[index]
+            }
+            for index in matching_indices
+        ],
+        "measured_records": measured_records,
+        "measured_matches": measured_matches,
+        "matching_indices": matching_indices,
         "time": elapsed
     }
-# =====================================================
-# 10. CIRCUIT RESOURCE ANALYSIS
-# =====================================================
+
+
+# =============================================================================
+# PART C: CIRCUIT RESOURCE ANALYSIS
+# =============================================================================
 
 def circuit_analysis(circuit):
 
